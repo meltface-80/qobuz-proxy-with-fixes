@@ -43,9 +43,11 @@ By default (`max_quality: auto`), QobuzProxy queries your DLNA device's capabili
 
 QobuzProxy can also play audio directly through your machine's speakers or DAC, without needing a DLNA device. Set the `QOBUZPROXY_BACKEND` environment variable to `local`.
 
-The default Docker image is DLNA only. For local playback, build the image with the local audio backend included and give the container your sound devices (Linux hosts only):
+The default Docker image is DLNA only. For local playback, build the image with the local audio backend included and give the container your sound devices (Linux hosts only). Run these from a clone of this repository, because `docker build .` needs its `Dockerfile`:
 
 ```bash
+git clone https://github.com/meltface-80/qobuz-proxy-with-fixes.git
+cd qobuz-proxy-with-fixes
 mkdir -p data && sudo chown 1000:1000 data
 docker build --build-arg LOCAL_AUDIO=true -t qobuz-proxy-with-fixes:local .
 docker run -d --name qobuz-proxy --network host \
@@ -99,9 +101,11 @@ To show the running build's commit in the web UI, build with `GIT_COMMIT=$(git r
 
 ### Quick Start (docker run)
 
-Without Compose, build and run the image yourself from the repository folder:
+Without Compose, build and run the image yourself from a clone of this repository:
 
 ```bash
+git clone https://github.com/meltface-80/qobuz-proxy-with-fixes.git
+cd qobuz-proxy-with-fixes
 mkdir -p data && sudo chown 1000:1000 data
 docker build --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) -t qobuz-proxy-with-fixes:local .
 docker run -d --name qobuz-proxy --network host \
