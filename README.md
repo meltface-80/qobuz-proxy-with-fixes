@@ -41,46 +41,87 @@ By default (`max_quality: auto`), QobuzProxy queries your DLNA device's capabili
 
 ## Local Audio Playback
 
-QobuzProxy can also play audio directly through your machine's speakers or DAC, without needing a DLNA device. Set the `QOBUZPROXY_BACKEND` environment variable to `local`:
+QobuzProxy can also play audio directly through your machine's speakers or DAC, without needing a DLNA device. Set the `QOBUZPROXY_BACKEND` environment variable to `local`.
+
+The default Docker image is DLNA only. For local playback, build the image with the local audio backend included and give the container your sound devices (Linux hosts only):
 
 ```bash
-docker run -d --network host \
+mkdir -p data && sudo chown 1000:1000 data
+docker build --build-arg LOCAL_AUDIO=true -t qobuz-proxy-with-fixes:local .
+docker run -d --name qobuz-proxy --network host \
   -v ./data:/data \
   -e QOBUZPROXY_BACKEND=local \
   --device /dev/snd \
-  ghcr.io/leolobato/qobuz-proxy:latest
+  --group-add audio \
+  --restart unless-stopped \
+  qobuz-proxy-with-fixes:local
 ```
 
-Note: The `--device /dev/snd` flag gives the container access to the host's audio devices (Linux only). Qobuz credentials should be in your `data/config.yaml`.
+With Docker Compose, set `LOCAL_AUDIO: "true"` under `build.args` in `docker-compose.yaml`, uncomment its `devices` and `group_add` lines, and run `docker compose up -d --build`.
+
+`--device /dev/snd` passes the host's audio devices to the container, and `--group-add audio` lets the container's non-root user open them. If your host's `audio` group has a GID other than 29, pass that number instead (`getent group audio` shows it). Log in through the web UI as usual, or put your Qobuz credentials in `data/config.yaml`.
 
 To keep the output at 100% and control volume on your DAC or amp instead (no digital attenuation), set `QOBUZPROXY_AUDIO_FIXED_VOLUME=true`, `audio_fixed_volume: true` for the speaker, or tick "Fixed volume" in the web UI.
 
 ## Installation
 
-A pre-built Docker image is available from GitHub Container Registry:
+This repository is a fork of [leolobato/qobuz-proxy](https://github.com/leolobato/qobuz-proxy) with extra fixes. The upstream image (`ghcr.io/leolobato/qobuz-proxy`) does **not** include them, so build the image from this repository.
+
+### Quick Start (Docker Compose)
 
 ```bash
-docker pull ghcr.io/leolobato/qobuz-proxy:latest
+git clone https://github.com/meltface-80/qobuz-proxy-with-fixes.git
+cd qobuz-proxy-with-fixes
+mkdir -p data && sudo chown 1000:1000 data
+docker compose up -d --build
 ```
 
-### Quick Start (Docker)
+The container runs as a non-root user (UID 1000), so `data` must be writable by UID 1000. If Docker creates the folder itself it belongs to root, and your login and speakers cannot be saved. If your own user is UID 1000 (`id -u`), `mkdir -p data` alone is enough.
 
-```bash
-docker run -d --network host \
-  -v ./data:/data \
-  ghcr.io/leolobato/qobuz-proxy:latest
-```
+Then open **http://localhost:8689** in your browser (or `http://<host-ip>:8689` from another machine), log in to Qobuz, and add your speakers from the web UI. No config file needed.
 
-Then open **http://localhost:8689** in your browser, log in to Qobuz, and add your speakers from the web UI. No config file needed.
+The `./data` folder is mounted at `/data` and keeps auth tokens, credentials and speaker configuration across restarts and rebuilds.
 
-The `/data` volume persists auth tokens, credentials, and speaker configuration across restarts.
-
-You can also pre-configure speakers with a `config.yaml` or environment variables — see [Configuration](#configuration) below.
+You can also pre-configure speakers with a `config.yaml` in `./data`, or with environment variables: copy `.env.example` to `.env`, edit it, and uncomment `env_file: .env` in `docker-compose.yaml`. See [Configuration](#configuration) below.
 
 View logs:
 ```bash
-docker-compose logs -f
+docker compose logs -f
 ```
+
+Update to the latest fixes:
+```bash
+git pull
+docker compose up -d --build
+```
+
+To show the running build's commit in the web UI, build with `GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build`.
+
+### Quick Start (docker run)
+
+Without Compose, build and run the image yourself from the repository folder:
+
+```bash
+mkdir -p data && sudo chown 1000:1000 data
+docker build --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) -t qobuz-proxy-with-fixes:local .
+docker run -d --name qobuz-proxy --network host \
+  -v ./data:/data \
+  --restart unless-stopped \
+  qobuz-proxy-with-fixes:local
+```
+
+`--network host` is required: without it the Qobuz app cannot discover the speaker (see [Network Requirements](#network-requirements)). View logs with `docker logs -f qobuz-proxy`.
+
+### Publishing your own image (optional)
+
+GitHub turns Actions off on forks, so first enable them in the repository's **Actions** tab. The `Release` workflow (`.github/workflows/release.yml`) then builds a multi-arch (amd64/arm64) image when a `v*` tag is pushed and publishes it to `ghcr.io/meltface-80/qobuz-proxy`:
+
+```bash
+git tag v1.7.8-fixes.1
+git push origin v1.7.8-fixes.1
+```
+
+You can then use `image: ghcr.io/meltface-80/qobuz-proxy:latest` in `docker-compose.yaml` in place of the `build:` block and `pull_policy: build`. New GitHub packages are private, so make the package public in its GitHub settings or run `docker login ghcr.io` before pulling.
 
 ### Quick Start (without Docker)
 
@@ -220,7 +261,7 @@ This directory stores auth tokens and the Qobuz web player credential cache so t
 
 ### Health Check
 
-The container includes a health check that verifies the HTTP server is responding:
+The container includes a health check that verifies the HTTP server is responding (the container is named `qobuz-proxy` in both quick starts):
 ```bash
 docker inspect --format='{{.State.Health.Status}}' qobuz-proxy
 ```

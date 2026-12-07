@@ -7,15 +7,21 @@ FROM python:3.11-slim
 LABEL org.opencontainers.image.title="qobuz-proxy"
 LABEL org.opencontainers.image.description="Headless Qobuz music player with DLNA support"
 
+# Optional: set to "true" to include the local audio backend (PortAudio output).
+# Build with `--build-arg LOCAL_AUDIO=true`. The default image is DLNA only.
+ARG LOCAL_AUDIO=false
+
 # Install system dependencies
 # - curl: for health check
+# - libportaudio2: for the local audio backend (only with LOCAL_AUDIO=true)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    $( [ "$LOCAL_AUDIO" = "true" ] && echo libportaudio2 ) \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
 
-# Create non-root user
-RUN useradd --create-home --shell /bin/bash qobuzproxy
+# Create non-root user (in the audio group, for /dev/snd with the local backend)
+RUN useradd --create-home --shell /bin/bash --groups audio qobuzproxy
 
 # Set working directory
 WORKDIR /app
@@ -25,8 +31,12 @@ COPY pyproject.toml README.md ./
 COPY qobuz_proxy/ ./qobuz_proxy/
 COPY protos/ ./protos/
 
-# Install package
-RUN pip install --no-cache-dir .
+# Install package (with the "local" extra when LOCAL_AUDIO=true)
+RUN if [ "$LOCAL_AUDIO" = "true" ]; then \
+        pip install --no-cache-dir ".[local]"; \
+    else \
+        pip install --no-cache-dir .; \
+    fi
 
 # Create data directory and set ownership
 RUN mkdir -p /data && chown qobuzproxy:qobuzproxy /data

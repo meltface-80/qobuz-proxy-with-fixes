@@ -1,20 +1,35 @@
 # QobuzProxy Docker Compose Configuration
 #
+# Builds the image from this repository, so it includes every fix on this
+# branch. Start (or update after a `git pull`) with:
+#
+#   docker compose up -d --build
+#
 # IMPORTANT: network_mode: host is REQUIRED for mDNS to work.
 # This allows the Qobuz app to discover the device on your local network.
 # Without host networking, mDNS multicast packets won't reach the container.
 #
 # Alternative: Use macvlan network with a dedicated IP address on your LAN.
 #
+# Create ./data first, writable by UID 1000 (the container user):
+#   mkdir -p data && sudo chown 1000:1000 data
+#
 # Place your config.yaml in the data directory mounted at /data.
 # See config.yaml.example for multi-speaker configuration.
 
-version: "3.8"
-
 services:
   qobuz-proxy:
-    image: ghcr.io/leolobato/qobuz-proxy:latest
-    # build: .  # Uncomment to build from local Dockerfile instead
+    build:
+      context: .
+      args:
+        # Set to "true" to include the local audio backend (also uncomment
+        # `devices` and `group_add` below).
+        LOCAL_AUDIO: "false"
+        # Shown in the web UI so you can tell which build is running:
+        #   GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    image: qobuz-proxy-with-fixes:local
+    pull_policy: build
 
     container_name: qobuz-proxy
 
@@ -25,6 +40,15 @@ services:
     # /data contains config.yaml and credential cache
     volumes:
       - ./data:/data
+
+    # Optional: settings from a .env file (copy .env.example to .env)
+    # env_file: .env
+
+    # Local audio backend only (Linux): give the container the sound devices
+    # devices:
+    #   - /dev/snd
+    # group_add:
+    #   - audio
 
     # Restart policy
     restart: unless-stopped
